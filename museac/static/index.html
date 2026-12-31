@@ -413,7 +413,7 @@ $('#pc-overlay').addEventListener('click', e => {
   if (e.target.id === 'pc-overlay') closePlayer();
 });
 
-async function pcSearch() {
+async function pcSearch(forceOpen) {
   const term = $('#pc-q').value.trim();
   const box = $('#pc-results');
   if (term.length < 2) { box.innerHTML = ''; return; }
@@ -447,6 +447,15 @@ async function pcSearch() {
     hits.push([nick, uid]);
     if (hits.length >= 30) break;
   }
+  // explicit search (Enter / button): open the player directly instead of
+  // making the user click — exact nickname match wins, a lone hit is taken
+  if (forceOpen && hits.length) {
+    const lower = term.toLowerCase();
+    const exact = hits.filter(([nick]) => String(nick).toLowerCase() === lower);
+    const pick = exact.length === 1 ? exact[0]
+               : (!exact.length && hits.length === 1 ? hits[0] : null);
+    if (pick) { pcPlayer(pick[1], pick[0]); return; }
+  }
   box.innerHTML = hits.map(([nick, uid]) => `
     <div class="pc-hit" data-uid="${esc(uid)}" data-nick="${esc(nick)}">
       <span>${esc(nick)}</span><span class="uid">${esc(uid)}</span>
@@ -458,6 +467,7 @@ async function pcSearch() {
 }
 
 async function pcPlayer(uid, nickHint) {
+  $('#pc-results').innerHTML = '';  // stale suggestion list would sit above the card
   const box = $('#pc-detail');
   box.innerHTML = '<div class="muted">loading player…</div>';
   await loadCeilings();
@@ -551,13 +561,17 @@ async function pcPlayer(uid, nickHint) {
     el.addEventListener('click', () => { closePlayer(); openFlag(el.dataset.id); }));
 }
 
-$('#pc-go').addEventListener('click', pcSearch);
+$('#pc-go').addEventListener('click', () => pcSearch(true));
 $('#pc-q').addEventListener('input', () => {
   clearTimeout(pcTimer);
-  pcTimer = setTimeout(pcSearch, 450);
+  pcTimer = setTimeout(() => pcSearch(), 450);  // typing: show list, never auto-open
 });
 $('#pc-q').addEventListener('keydown', e => {
-  if (e.key === 'Enter') { clearTimeout(pcTimer); pcSearch(); }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    clearTimeout(pcTimer);
+    pcSearch(true);  // Enter: open the player directly (uid or exact/unique match)
+  }
 });
 
 loadStats();
