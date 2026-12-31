@@ -11,44 +11,34 @@ from .config import (
 )
 from .models import Play
 
-# A legitimate spread between loadouts on one chart tops out around 1.49x
-# (measured across 143 charts), so anything above 1.5x the next distinct
-# score is a lone outlier and must never define a ceiling.
+# legit loadout spread on one chart tops out at 1.49x (143 charts) --
+# above 1.5x the next distinct score is a lone outlier, never a ceiling
 OUTLIER_FACTOR = 1.5
 
 # ---------------------------------------------------------------------------
-# Exact in-game scoring formula (reverse-engineered from GameAssembly.dll,
-# IL2CPP build sha256 1b32ebb9...; Ghidra decompilation of
-# BattleRoleAttributeComponent.CalScore @ 0x180970a40 and friends):
+# Exact in-game scoring (Ghidra decompilation of GameAssembly.dll, IL2CPP
+# build sha256 1b32ebb9..., BattleRoleAttributeComponent.CalScore @
+# 0x180970a40):
 #
-#   per note:  score_i = round( (sum(rates) - 4.0) * BattleScore_i * comboMult )
-#   comboMult = 1.0 + min( round(combo / 10) * 0.1, cap_config )
-#   rates      = 5 config floats (offsets 0x38/0x98/0xd4/0xdc/0xe0 of the
-#                battle ScriptableObject; each 1.0 at rest, raised by fever
-#                and character/elfin skills)
-#   BattleScore_i = MusicData+0xfc (per-note base from the chart config),
-#                overridden by MusicData+0x15c when a skill rewrites it
-#                (MusicData.ChangeNoteScore: +0x15c = round(+0xfc * rate))
+#   score_i    = round( (sum(rates) - 4.0) * BattleScore_i * comboMult )
+#   comboMult  = 1.0 + min( round(combo / 10) * 0.1, cap_config )
+#   rates      = 5 floats at 0x38/0x98/0xd4/0xdc/0xe0 of the battle
+#                ScriptableObject (1.0 at rest, raised by fever/skills)
+#   BattleScore_i = MusicData+0xfc, overridden by +0x15c on skill rewrite
+#                (ChangeNoteScore: +0x15c = round(+0xfc * rate))
 #   final      = TaskStageTarget.GetScore = round(raw_total * config_factor)
 #
-# Attack path: note hit -> BaseEnemyObjectController.OnControllerAttacked ->
-# BattleRoleAttributeComponent.AttackScore -> CalScore -> TaskStageTarget
-# .AddScore. The per-note base and the rate/combo caps are runtime configs
-# (not recoverable from static assets), so ceilings here stay data-driven;
-# the formula bounds *why* a legit score can never exceed base * rates_max
-# * comboCap per note.
+# Hit path: note -> OnControllerAttacked -> AttackScore -> CalScore ->
+# TaskStageTarget.AddScore. Base and caps are runtime ScriptableObject
+# data (absent from shipped assets): ceilings stay data-driven, the
+# formula only bounds a legit score at base * max_rates * comboCap/note.
 # ---------------------------------------------------------------------------
 
 
 @dataclass(slots=True, frozen=True)
 class Ceiling:
-    """Observed score ceiling for a chart or a loadout group.
-
-    A run still varies with in-run action bonuses, so the ceiling is the
-    highest *clustered* score rather than a single lucky record. A lone
-    outlier is refused: one cheated record must not become the ceiling and
-    hide every later cheat on that chart.
-    """
+    """Highest *clustered* score -- a lucky single record never defines it:
+    one cheated top must not become the ceiling and hide later cheats."""
 
     score: int = 0        # robust ceiling (outliers refused)
     count: int = 0        # samples sitting exactly at the ceiling
@@ -63,23 +53,17 @@ class Ceiling:
 
 def _robust_ceiling(scores: list[int], poison_gap_pct: float | None = None,
                     key: str = "", poison_next: bool = False) -> Ceiling:
-    """Highest defensible score.
+    """Highest defensible score -- anti-poisoning: one cheated record must
+    never become the ceiling and hide every later cheat.
 
-    Refusal rules, all anti-poisoning (one cheated record must not become
-    the ceiling and hide every later cheat):
-
-    * ``poison_next`` (chart level): a lone top more than
-      ``poison_gap_pct`` above the *next distinct* score is refused.
-      At chart level the legit top is unique (4000 distinct scores) but
-      sits within ~1-2% of #2; impossible records jump 20%+.
-    * ``poison_gap_pct`` without ``poison_next`` (combo level): a lone
-      (count==1) top that far above the best *repeated* cluster is
-      refused -- measured legit lone-top gaps within one loadout have
-      p99 = 3.2%.
-    * any level: a *lone* top more than ``OUTLIER_FACTOR`` above the next
-      distinct score is refused (legit loadout spread on one chart tops out
-      ~1.49x). A repeated top is never refused this way: a single low
-      outlier below a big cluster must not drag the ceiling down.
+    * ``poison_next`` (chart level): a lone top >``poison_gap_pct`` above
+      the *next distinct* score is refused (legit #1 sits 1-2% above #2,
+      impossible records jump 20%+).
+    * ``poison_gap_pct`` alone (combo level): a lone top that far above
+      the best *repeated* cluster is refused (legit lone-top p99 = 3.2%).
+    * always: a *lone* top >``OUTLIER_FACTOR`` over the next distinct
+      score is refused -- but never a repeated top (a lone low outlier
+      must not drag the ceiling down).
     """
     if not scores:
         return Ceiling(key=key)
@@ -150,12 +134,10 @@ def build_model(plays: list[Play], uid: str, difficulty: int) -> ChartModel:
         model.n_modern += 1
         if p.perfect:
             model.n_perfect += 1
-        # band pools: perfects only. Their tops repeat (near-deterministic
-        # score) so poison refusal never fires on them, while adding
-        # fever-boosted imperfect runs makes every top unique and the
-        # refusal then drops the ceiling below legit records. The fever
-        # headroom over the perfect ceiling is handled by the detector's
-        # separate imperfect tolerance (COMBO_FEVER_TOL).
+        # band pools: perfects only -- their tops repeat (near-deterministic
+        # score), so poison refusal never fires; fever-boosted imperfect
+        # runs would make every top unique and collapse the ceiling.
+        # Fever headroom over the perfect ceiling = COMBO_FEVER_TOL.
         chart_scores.append(p.score)
         if p.miss == 0:
             # missless runs: their max combo pins the chart's note count
@@ -164,24 +146,20 @@ def build_model(plays: list[Play], uid: str, difficulty: int) -> ChartModel:
             continue
         exact[(p.character_uid, p.elfin_uid, p.hp, p.skill)].append(p.score)
 
-    # chart ceiling: poison-refused against the next distinct score so a
-    # single impossible record cannot define it (KAF7-style lone tops
-    # sit >20% above #2; legit #1 sits ~1-2% above #2)
+    # poison-refused vs the next distinct score: a lone impossible top
+    # (KAF7-style, >20% over #2) must not define the max
     model.chart_ceiling = _robust_ceiling(
         chart_scores, poison_gap_pct=CHART_POISON_GAP_PCT,
         poison_next=True, key="chart")
 
-    # note ceiling: the missless combo cluster. An injected combo (a lone
-    # missless top 10%+ above every other missless run) is refused, and a
-    # lone top is never trusted as the note count (MIN_FC_SAMPLES in the
-    # detector) -- an injected combo must not define the invariant either.
+    # missless combo cluster pins the note count; a lone top may be an
+    # injected combo, so MIN_FC_SAMPLES guards the invariant (detectors)
     model.note_ceiling = _robust_ceiling(
         miss0_combos, poison_gap_pct=NOTE_POISON_GAP_PCT,
         poison_next=True, key="notes")
 
-    # loadout ceilings: same refusal against the next distinct score --
-    # within one loadout the top region is often all-distinct, and a
-    # best-repeated reference collapses it to a lower cluster
+    # per-loadout: tops are often all-distinct, so the refusal compares
+    # against the best *repeated* cluster instead of the next distinct
     for key, scores in exact.items():
         model.combo_ceilings[key] = _robust_ceiling(
             scores, poison_gap_pct=COMBO_POISON_GAP_PCT,
