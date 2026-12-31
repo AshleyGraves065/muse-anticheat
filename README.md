@@ -32,6 +32,13 @@ official PeroPero customer-service portal.
    - `score_over_chart_ceiling` / `score_over_combo_ceiling` (relative
      tolerance 2% / 3% perfect + 8% imperfect, n>=3 band samples,
      >10% over → CRITICAL)
+    - `combo_over_note_ceiling` — the note-count invariant: missless
+      runs pin the chart's true note count (FC combos are point masses,
+      e.g. 1833/1833 @115), so any higher combo is impossible. The
+      ceiling is the poison-refused missless combo cluster and needs a
+      repeated cluster (>=2 missless runs) — a lone top may itself be
+      the injected combo and never defines the invariant; >10% over →
+      CRITICAL
    - `judge_sss_with_miss`, `perfect_acc_with_miss`, `judge_sss_without_perfect_acc`
    - `perfect_acc_wrong_judge` (acc-boost characters exempted)
    - `invalid_character_uid`, `invalid_elfin_uid`, `hp_over_cap`

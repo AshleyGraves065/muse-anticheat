@@ -164,6 +164,50 @@ def test_perfect_score_low_variance_not_flagged():
     assert not any("consensus" in f.rule or "ceiling" in f.rule for f in flags), flags
 
 
+def test_combo_over_note_ceiling_flagged():
+    # missless cluster at combo 223 pins the note count; a higher combo is
+    # impossible no matter the score/acc/judge
+    plays = [make_play(user_id=f"u{i}") for i in range(5)]
+    plays.append(make_play(user_id="combo_hax", combo=300, nickname="hax2"))
+    model = build_model(plays, "0-48", 1)
+    flags = run_detectors(plays, model, CHART, NAMES, set())
+    hit = [f for f in flags if f.user_id == "combo_hax"]
+    assert any(f.rule == "combo_over_note_ceiling" for f in hit), hit
+    note_hit = next(f for f in hit if f.rule == "combo_over_note_ceiling")
+    assert note_hit.severity == "CRITICAL"  # 300/223 = 1.35x
+    # the missless cluster itself is untouched
+    assert not any(f.user_id.startswith("u") for f in flags), flags
+
+
+def test_note_ceiling_poison_refusal():
+    # an injected missless combo far above the real FC cluster must not
+    # define the note count: the cluster stays the ceiling and the lone
+    # top is flagged instead
+    plays = [make_play(user_id=f"u{i}", combo=223) for i in range(5)]
+    plays.append(make_play(user_id="poison_combo", combo=500, nickname="hax3"))
+    model = build_model(plays, "0-48", 1)
+    assert model.note_ceiling.score == 223, model.note_ceiling
+    flags = run_detectors(plays, model, CHART, NAMES, set())
+    hit = [f for f in flags if f.user_id == "poison_combo"]
+    assert any(f.rule == "combo_over_note_ceiling" for f in hit), hit
+    assert not any(f.user_id.startswith("u") for f in flags), flags
+
+
+def test_note_ceiling_needs_repeated_cluster():
+    # a single missless run alone cannot pin the note count (it could be
+    # the injected combo): no combo flag without a repeated cluster
+    plays = [make_play(user_id=f"u{i}", miss=2, judge="ss", acc=98.0,
+                       combo=200) for i in range(5)]
+    plays.append(make_play(user_id="only_fc", combo=223))
+    model = build_model(plays, "0-48", 1)
+    assert model.note_ceiling.count == 1, model.note_ceiling
+    plays.append(make_play(user_id="suspicious", combo=400, miss=1,
+                           judge="s", acc=99.0))
+    model = build_model(plays, "0-48", 1)
+    flags = run_detectors(plays, model, CHART, NAMES, set())
+    assert not any(f.rule == "combo_over_note_ceiling" for f in flags), flags
+
+
 if __name__ == "__main__":
     import traceback
 

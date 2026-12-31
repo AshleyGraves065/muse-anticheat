@@ -43,6 +43,18 @@ COMBO_POISON_GAP_PCT = 5.0
 CHART_POISON_GAP_PCT = 5.0
 # over this ratio above any ceiling -> CRITICAL
 CRITICAL_OVER = 1.10
+# --- note-count invariant (combo ceiling) -------------------------------
+# a missless (miss==0) modern run ends with combo == the chart's true note
+# count (validated: FC combos are point masses, e.g. 1833/1833 @115), so
+# any combo above it is impossible under legitimate play
+NOTE_CEILING_TOL = 0.02
+# a note ceiling needs at least this many missless runs sharing the top
+# combo (a lone top may be an injected combo, so it is never trusted alone)
+MIN_FC_SAMPLES = 2
+# anti-poisoning for the missless pool: refuse a lone missless top that far
+# above the next distinct missless combo (observed injected tops sit
+# +10.8%, +21.7% and +69.6% over the real FC cluster)
+NOTE_POISON_GAP_PCT = 10.0
 # hp sanity cap: the engine itself caps hp at 999999 -- heal-stacked
 # loadouts (e.g. Marija Little Devil / Lilith) legitimately reach it
 # (observed missless run at 999633). Anything above is injected

@@ -7,6 +7,8 @@ from .config import (
     CRITICAL_OVER,
     HP_FLAG,
     MIN_COMBO_SAMPLES,
+    MIN_FC_SAMPLES,
+    NOTE_CEILING_TOL,
     EXEMPT,
 )
 from .models import SEVERITY_ORDER, Chart, Flag, Names, Play
@@ -95,9 +97,34 @@ def run_detectors(
     chart_c = model.chart_ceiling
     chart_limit = chart_c.score * (1.0 + CHART_CEILING_REL_TOL) if chart_c.trusted else 0
 
+    # note-count invariant: missless runs pin the chart's note count, so a
+    # higher combo is impossible for any legitimate play (validated on FC
+    # point-mass charts: 115/183/107/137/254/116/206). The ceiling needs a
+    # repeated missless cluster (>= MIN_FC_SAMPLES): a lone top may itself
+    # be the injected combo and must never define the invariant.
+    note_c = model.note_ceiling
+    note_trusted = note_c.trusted and note_c.count >= MIN_FC_SAMPLES
+    note_limit = note_c.score * (1.0 + NOTE_CEILING_TOL) if note_trusted else 0
+
     for p in plays:
         if not p.modern:
             continue
+
+        # --- note-count invariant ---------------------------------------
+        if note_trusted and p.combo > note_limit:
+            over = p.combo / note_c.score
+            _add(best, Flag.from_play(
+                "combo_over_note_ceiling",
+                "CRITICAL" if over > CRITICAL_OVER else "HIGH", p,
+                {"combo": p.combo,
+                 "note_ceiling": note_c.score,
+                 "missless_cluster": note_c.count,
+                 "missless_runs": note_c.n,
+                 "over_by": p.combo - note_c.score,
+                 "over_by_pct": round((over - 1) * 100, 3),
+                 "limit_used": round(note_limit),
+                 "note": "missless runs pin the chart's note count; "
+                         "a higher combo is impossible"}))
 
         # chart-wide ceiling: every modern run on this chart, so any
         # exceedance is impossible under legitimate play (measured legit

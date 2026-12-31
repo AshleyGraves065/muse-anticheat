@@ -7,6 +7,7 @@ from .config import (
     CHART_POISON_GAP_PCT,
     COMBO_POISON_GAP_PCT,
     MIN_COMBO_SAMPLES,
+    NOTE_POISON_GAP_PCT,
 )
 from .models import Play
 
@@ -52,8 +53,10 @@ def _robust_ceiling(scores: list[int], poison_gap_pct: float | None = None,
       (count==1) top that far above the best *repeated* cluster is
       refused -- measured legit lone-top gaps within one loadout have
       p99 = 3.2%.
-    * any level: a top more than ``OUTLIER_FACTOR`` above the next distinct
-      score is refused (legit loadout spread on one chart tops out ~1.49x).
+    * any level: a *lone* top more than ``OUTLIER_FACTOR`` above the next
+      distinct score is refused (legit loadout spread on one chart tops out
+      ~1.49x). A repeated top is never refused this way: a single low
+      outlier below a big cluster must not drag the ceiling down.
     """
     if not scores:
         return Ceiling(key=key)
@@ -69,7 +72,8 @@ def _robust_ceiling(scores: list[int], poison_gap_pct: float | None = None,
         if ref is not None and top > ref * (1 + poison_gap_pct / 100):
             top = ref
 
-    if top == ordered[0] and len(ordered) >= 2 and top > OUTLIER_FACTOR * ordered[1]:
+    if (top == ordered[0] and counts[top] == 1 and len(ordered) >= 2
+            and top > OUTLIER_FACTOR * ordered[1]):
         top = ordered[1]
 
     return Ceiling(score=top, count=counts[top], n=len(scores),
@@ -86,6 +90,9 @@ class ChartModel:
     combo_ceilings: dict[tuple[int, int, int, str], Ceiling] = field(
         default_factory=dict)
     chart_ceiling: Ceiling = Ceiling()
+    # missless-run combo cluster == the chart's true note count; combo
+    # above it is impossible (see NOTE_* in config)
+    note_ceiling: Ceiling = Ceiling()
     n_plays: int = 0
     n_modern: int = 0
     n_perfect: int = 0
@@ -108,6 +115,7 @@ def build_model(plays: list[Play], uid: str, difficulty: int) -> ChartModel:
 
     exact: dict[tuple[int, int, int, str], list[int]] = defaultdict(list)
     chart_scores: list[int] = []
+    miss0_combos: list[int] = []
 
     for p in plays:
         model.max_hp = max(model.max_hp, p.hp)
@@ -126,6 +134,9 @@ def build_model(plays: list[Play], uid: str, difficulty: int) -> ChartModel:
         # headroom over the perfect ceiling is handled by the detector's
         # separate imperfect tolerance (COMBO_FEVER_TOL).
         chart_scores.append(p.score)
+        if p.miss == 0:
+            # missless runs: their max combo pins the chart's note count
+            miss0_combos.append(p.combo)
         if not p.perfect:
             continue
         exact[(p.character_uid, p.elfin_uid, p.hp, p.skill)].append(p.score)
@@ -136,6 +147,14 @@ def build_model(plays: list[Play], uid: str, difficulty: int) -> ChartModel:
     model.chart_ceiling = _robust_ceiling(
         chart_scores, poison_gap_pct=CHART_POISON_GAP_PCT,
         poison_next=True, key="chart")
+
+    # note ceiling: the missless combo cluster. An injected combo (a lone
+    # missless top 10%+ above every other missless run) is refused, and a
+    # lone top is never trusted as the note count (MIN_FC_SAMPLES in the
+    # detector) -- an injected combo must not define the invariant either.
+    model.note_ceiling = _robust_ceiling(
+        miss0_combos, poison_gap_pct=NOTE_POISON_GAP_PCT,
+        poison_next=True, key="notes")
 
     # loadout ceilings: same refusal against the next distinct score --
     # within one loadout the top region is often all-distinct, and a
