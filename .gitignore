@@ -1,4 +1,4 @@
-# local-only: contains account names that must never leak
+# local-only: account names, never publish
 data/exempt.txt
 
 # leaderboard cache and generated reports

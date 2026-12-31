@@ -39,22 +39,22 @@ jobs:
 
       - name: Scan leaderboard (full refresh)
         env:
-          MUSEAC_WHITELIST: ${{ secrets.MUSEAC_WHITELIST }}
+          MUSEAC_EXEMPT: ${{ secrets.MUSEAC_EXEMPT }}
         run: python -X utf8 -m museac scan --refresh
 
       - name: Analyze
         env:
-          MUSEAC_WHITELIST: ${{ secrets.MUSEAC_WHITELIST }}
+          MUSEAC_EXEMPT: ${{ secrets.MUSEAC_EXEMPT }}
         run: python -X utf8 -m museac analyze
 
       - name: Detector tests
         env:
-          MUSEAC_WHITELIST: ${{ secrets.MUSEAC_WHITELIST }}
+          MUSEAC_EXEMPT: ${{ secrets.MUSEAC_EXEMPT }}
         run: python -X utf8 tests/test_detectors.py
 
       - name: Export static site
         env:
-          MUSEAC_WHITELIST: ${{ secrets.MUSEAC_WHITELIST }}
+          MUSEAC_EXEMPT: ${{ secrets.MUSEAC_EXEMPT }}
         run: python -X utf8 scripts/export_site.py
 
       - uses: actions/upload-pages-artifact@v3

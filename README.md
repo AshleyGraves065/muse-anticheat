@@ -40,7 +40,7 @@ official PeroPero customer-service portal.
       the injected combo and never defines the invariant; >10% over →
       CRITICAL
    - `judge_sss_with_miss`, `perfect_acc_with_miss`, `judge_sss_without_perfect_acc`
-   - `perfect_acc_wrong_judge` (acc-boost characters exempted)
+   - `perfect_acc_wrong_judge` (acc-boost characters handled separately)
    - `invalid_character_uid`, `invalid_elfin_uid`, `hp_over_cap`
    - legacy records are excluded from acc/judge/uid invariants, not flagged
 4. **Report** — three tiers:

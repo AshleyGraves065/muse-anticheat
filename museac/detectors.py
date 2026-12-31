@@ -5,11 +5,11 @@ from .config import (
     COMBO_CEILING_REL_TOL,
     COMBO_FEVER_TOL,
     CRITICAL_OVER,
+    EXEMPT,
     HP_FLAG,
     MIN_COMBO_SAMPLES,
     MIN_FC_SAMPLES,
     NOTE_CEILING_TOL,
-    EXEMPT,
 )
 from .models import SEVERITY_ORDER, Chart, Flag, Names, Play
 from .scoring import ChartModel
@@ -18,7 +18,7 @@ from .scoring import ChartModel
 def _add(best: dict[tuple[str, str], Flag], flag: Flag) -> None:
     """One flag per (user, rule); keep the most severe / most over."""
     if flag.nickname.casefold() in EXEMPT:
-        # exempted accounts are never reported (their runs still count
+        # exempt accounts are never reported (their runs still count
         # as data when the ceilings are built)
         return
     key = (flag.user_id, flag.rule)

@@ -132,13 +132,13 @@ def test_invalid_character_uid():
     assert any(f.rule == "invalid_character_uid" for f in flags)
 
 
-def test_exempted_player_never_flagged():
-    # a lone impossible score from the exempted account is suppressed,
+def test_exempt_player_never_flagged():
+    # a lone impossible score from the exempt account is suppressed,
     # while a structural cheater (different rule) is still flagged and
-    # the exempted run still participates in the model
-    # the exempt lives outside the source (data/exempt.txt locally,
+    # the exempt run still participates in the model
+    # the list lives outside the source (data/exempt.txt locally,
     # MUSEAC_EXEMPT in CI): take whatever the runtime loaded
-    assert EXEMPT, "exempt must be loaded from file or env"
+    assert EXEMPT, "exempt list must be loaded from file or env"
     mine_name = next(iter(EXEMPT))
     plays = [make_play(user_id=f"u{i}") for i in range(5)]
     mine = make_play(user_id="me", nickname=mine_name, score=145000)

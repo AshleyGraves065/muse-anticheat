@@ -61,13 +61,13 @@ NOTE_POISON_GAP_PCT = 10.0
 # (observed 2.1e9, 143130464, 99614720, 8888/999999-style payloads).
 HP_FLAG = 999999
 
-# --- exempt -----------------------------------------------------------
-# nicknames (case-insensitive) that are never flagged. Deliberately kept
+# --- exempt accounts -----------------------------------------------------
+# accounts whose runs are never turned into a report. Deliberately kept
 # OUT of the source: read from data/exempt.txt (one name per line,
 # '#' comments) and/or the MUSEAC_EXEMPT env var (comma-separated),
-# so sharing or publishing the code never leaks it. The web dashboard
-# never serves this list either (it is not in any API response).
-# Exempted runs still COUNT as data for ceilings -- they just never
+# so sharing or publishing the code never exposes the list. The web
+# dashboard never serves it either (it is not in any API response).
+# Their runs still COUNT as data for ceilings -- they just never
 # produce a report.
 def _load_exempt() -> set[str]:
     names: set[str] = set()
