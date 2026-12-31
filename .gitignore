@@ -5,6 +5,9 @@ data/exempt.txt
 data/cache/
 data/flags/
 
+# scheduled-task output
+data/logs/
+
 __pycache__/
 *.pyc
 

@@ -1,7 +1,8 @@
 # Muse Dash anticheat - resync quotidien SILENCIEUX (aucune notification)
 # scan -> analyze -> tests -> resume dans data/logs/daily_resync.log
 $ErrorActionPreference = "Continue"
-$proj = "C:\Users\user\Documents\Projet par défaut\muse-anticheat"
+# repo root = parent of scripts/ (no hardcoded machine path)
+$proj = Split-Path -Parent $PSScriptRoot
 Set-Location $proj
 New-Item -ItemType Directory -Force -Path data\logs | Out-Null
 
