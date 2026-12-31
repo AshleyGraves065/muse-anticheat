@@ -417,6 +417,13 @@ async function pcSearch() {
   const term = $('#pc-q').value.trim();
   const box = $('#pc-results');
   if (term.length < 2) { box.innerHTML = ''; return; }
+  // direct uid lookup — nickname search can't find invisible nicknames
+  const uidRaw = term.replace(/-/g, '');
+  if (/^[0-9a-f]{32}$/i.test(uidRaw)) {
+    box.innerHTML = '<div class="muted">looking up uid…</div>';
+    pcPlayer(uidRaw.toLowerCase(), '');
+    return;
+  }
   box.innerHTML = '<div class="muted">searching…</div>';
   let rows;
   try {
