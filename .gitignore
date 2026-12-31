@@ -1,0 +1,12 @@
+# local-only: contains account names that must never leak
+data/exempt.txt
+
+# leaderboard cache and generated reports
+data/cache/
+data/flags/
+
+__pycache__/
+*.pyc
+
+# static export (rebuilt by CI)
+site/

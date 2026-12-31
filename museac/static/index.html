@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muse Dash Anticheat</title>
+<style>
+  :root {
+    --bg: #1a1030; --panel: #241640; --panel2: #2d1c4e;
+    --pink: #ff5c9e; --pink-dim: #ff5c9e55; --text: #f0e9ff;
+    --dim: #9b8fc0; --crit: #ff4d6a; --high: #ff9f43;
+    --med: #ffd93d; --low: #6bcB77; --border: #3d2a66;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+  }
+  header {
+    background: linear-gradient(135deg, #311f56, #4a2a7a);
+    padding: 18px 24px; border-bottom: 2px solid var(--pink);
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 18px;
+  }
+  header h1 { margin: 0; font-size: 20px; color: var(--pink); letter-spacing: 1px; }
+  header .stat { color: var(--dim); font-size: 13px; }
+  header .stat b { color: var(--text); font-size: 15px; }
+  .filters {
+    display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 24px;
+    background: var(--panel); align-items: center;
+  }
+  .sev-btn {
+    background: var(--panel2); color: var(--dim); border: 1px solid var(--border);
+    border-radius: 14px; padding: 4px 12px; cursor: pointer; font-size: 12px;
+  }
+  .sev-btn.on { color: var(--text); border-color: var(--pink); }
+  select, input[type=search] {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 13px;
+  }
+  input[type=search] { min-width: 220px; }
+  main { padding: 16px 24px 60px; }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; color: var(--dim); font-weight: 600; font-size: 12px;
+    text-transform: uppercase; letter-spacing: .5px;
+    padding: 8px 10px; border-bottom: 2px solid var(--border);
+    cursor: pointer; user-select: none;
+  }
+  th:hover { color: var(--pink); }
+  td { padding: 9px 10px; border-bottom: 1px solid #2d1c4e66; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: #ffffff08; }
+  .sev {
+    font-size: 11px; font-weight: 700; border-radius: 4px;
+    padding: 2px 7px; letter-spacing: .5px;
+  }
+  .sev.CRITICAL { background: var(--crit); color: #fff; }
+  .sev.HIGH { background: var(--high); color: #2a1500; }
+  .sev.MEDIUM { background: var(--med); color: #2a2200; }
+  .sev.LOW { background: var(--low); color: #08240c; }
+  .rule { color: var(--pink); font-family: Consolas, monospace; font-size: 12px; }
+  .score { font-family: Consolas, monospace; }
+  .muted { color: var(--dim); }
+  /* modal */
+  .overlay {
+    position: fixed; inset: 0; background: #000a; display: none;
+    align-items: flex-start; justify-content: center; padding: 40px 16px;
+    overflow-y: auto; z-index: 50;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--pink);
+    border-radius: 14px; max-width: 760px; width: 100%; padding: 22px 26px;
+    box-shadow: 0 20px 60px #000a;
+  }
+  .modal h2 { margin: 0 0 4px; color: var(--pink); font-size: 18px; }
+  .modal .sub { color: var(--dim); font-size: 13px; margin-bottom: 14px; }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px; margin: 12px 0;
+  }
+  .cell { background: var(--panel2); border-radius: 8px; padding: 8px 10px; }
+  .cell .k { color: var(--dim); font-size: 11px; text-transform: uppercase; }
+  .cell .v { font-family: Consolas, monospace; font-size: 14px; }
+  .evidence { background: #180e2e; border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+  .evidence .k { color: var(--pink); }
+  .remark-box {
+    background: #180e2e; border: 1px dashed var(--border); border-radius: 8px;
+    padding: 10px 14px; margin: 10px 0; font-size: 13px; white-space: pre-wrap;
+  }
+  .btn {
+    background: var(--pink); color: #fff; border: 0; border-radius: 8px;
+    padding: 8px 16px; font-weight: 600; cursor: pointer; font-size: 13px;
+    text-decoration: none; display: inline-block;
+  }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--dim); }
+  .btn:hover { filter: brightness(1.1); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .close { float: right; background: none; border: 0; color: var(--dim);
+           font-size: 22px; cursor: pointer; }
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--pink); color: #fff; padding: 10px 22px;
+    border-radius: 20px; display: none; z-index: 99; font-weight: 600;
+  }
+  .empty { text-align: center; color: var(--dim); padding: 50px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎀 MUSE DASH ANTICHEAT</h1>
+  <span class="stat"><b id="st-total">–</b> flags</span>
+  <span class="stat"><b id="st-players">–</b> players</span>
+  <span class="stat" id="st-crit"></span>
+  <span class="stat muted" id="st-time"></span>
+</header>
+
+<div class="filters">
+  <button class="sev-btn on" data-sev="">all</button>
+  <button class="sev-btn" data-sev="CRITICAL">critical</button>
+  <button class="sev-btn" data-sev="HIGH">high</button>
+  <button class="sev-btn" data-sev="MEDIUM">medium</button>
+  <button class="sev-btn" data-sev="LOW">low</button>
+  <select id="rule-filter"><option value="">all rules</option></select>
+  <input type="search" id="search" placeholder="search player / song…">
+</div>
+
+<main>
+  <table>
+    <thead>
+      <tr>
+        <th data-sort="severity">sev</th>
+        <th data-sort="rule">rule</th>
+        <th data-sort="nickname">player</th>
+        <th data-sort="song">song</th>
+        <th data-sort="platform">plat</th>
+        <th data-sort="score">score</th>
+        <th data-sort="acc">acc</th>
+        <th data-sort="hp">hp</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="empty" id="empty" style="display:none">No flags match.</div>
+</main>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <button class="close" onclick="closeModal()">×</button>
+    <h2 id="m-title"></h2>
+    <div class="sub" id="m-sub"></div>
+    <div class="grid" id="m-grid"></div>
+    <div class="evidence" id="m-evidence"></div>
+    <div style="color:var(--dim);font-size:12px;margin-top:8px">REMARK (paste into the official form)</div>
+    <div class="remark-box" id="m-remark"></div>
+    <div class="actions" id="m-actions"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast">copied!</div>
+
+<script>
+let FLAGS = [], SORT = {key: 'severity', dir: 1}, SEV = '', RULE = '', Q = '';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n).toLocaleString('en-US');
+
+// On GitHub Pages (or file:) there is no /api: go straight to static JSON.
+const STATIC = location.protocol === 'file:' ||
+  location.hostname.endsWith('.github.io');
+
+// API first (local server); fallback to static JSON (GitHub Pages export)
+async function jget(url, fallback) {
+  if (!STATIC) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return await r.json();
+    } catch (e) { /* fall through */ }
+  }
+  if (fallback) return await (await fetch(fallback)).json();
+  throw new Error('fetch failed: ' + url);
+}
+
+async function loadStats() {
+  const s = await jget('/api/stats', './stats.json');
+  $('#st-total').textContent = s.total;
+  $('#st-players').textContent = s.players;
+  const c = s.by_severity.CRITICAL || 0;
+  $('#st-crit').innerHTML = c ? `<b style="color:var(--crit)">${c} critical</b>` : '';
+  $('#st-time').textContent = s.fetched_at
+    ? 'flags from ' + new Date(s.fetched_at * 1000).toLocaleString() : '';
+  const sel = $('#rule-filter');
+  Object.keys(s.by_rule).sort().forEach(r => {
+    const o = document.createElement('option');
+    o.value = r; o.textContent = `${r} (${s.by_rule[r]})`;
+    sel.appendChild(o);
+  });
+}
+
+async function loadFlags() {
+  const q = new URLSearchParams();
+  if (SEV) q.set('severity', SEV);
+  if (RULE) q.set('rule', RULE);
+  if (Q) q.set('q', Q);
+  let data;
+  if (STATIC) {
+    data = await (await fetch('./flags.json')).json();
+    data.flags = (data.flags || []).filter(d =>
+      (!SEV || d.severity === SEV) &&
+      (!RULE || d.rule === RULE) &&
+      (!Q || `${d.nickname || ''} ${d.song || ''} ${d.uid || ''}`
+        .toLowerCase().includes(Q)));
+  } else {
+    try {
+      const r = await fetch('/api/flags?' + q);
+      if (!r.ok) throw 0;
+      data = await r.json();
+    } catch (e) {
+      data = await (await fetch('./flags.json')).json();
+      data.flags = (data.flags || []).filter(d =>
+        (!SEV || d.severity === SEV) &&
+        (!RULE || d.rule === RULE) &&
+        (!Q || `${d.nickname || ''} ${d.song || ''} ${d.uid || ''}`
+          .toLowerCase().includes(Q)));
+    }
+  }
+  FLAGS = data.flags;
+  render();
+}
+
+function render() {
+  const tb = $('#rows');
+  const key = SORT.key, dir = SORT.dir;
+  const rows = [...FLAGS].sort((a, b) => {
+    let x = a[key], y = b[key];
+    if (key === 'severity') {
+      const rank = {CRITICAL:0, HIGH:1, MEDIUM:2, LOW:3};
+      x = rank[x] ?? 9; y = rank[y] ?? 9;
+    }
+    if (typeof x === 'number' && typeof y === 'number') return (x - y) * dir;
+    return String(x).localeCompare(String(y)) * dir;
+  });
+  $('#empty').style.display = rows.length ? 'none' : '';
+  tb.innerHTML = rows.map(r => `
+    <tr class="row" data-id="${esc(r.flag_id)}" tabindex="0" role="button"
+        aria-label="${esc(r.severity)} ${esc(r.rule)} ${esc(r.nickname)}">
+      <td><span class="sev ${esc(r.severity)}">${esc(r.severity)}</span></td>
+      <td class="rule">${esc(r.rule)}</td>
+      <td>${esc(r.nickname)}</td>
+      <td>${esc(r.song || r.uid)} <span class="muted">[${esc(r.uid)}/${r.difficulty}]</span></td>
+      <td class="muted">${esc(r.platform)}</td>
+      <td class="score">${fmt(r.score)}</td>
+      <td class="score">${Number(r.acc).toFixed(2)}%</td>
+      <td class="score">${fmt(r.hp)}</td>
+    </tr>`).join('');
+  tb.querySelectorAll('tr.row').forEach(tr => {
+    tr.addEventListener('click', () => openFlag(tr.dataset.id));
+    tr.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openFlag(tr.dataset.id);
+      }
+    });
+  });
+}
+
+async function openFlag(id) {
+  let f;
+  if (STATIC) {
+    f = await (await fetch('./flags/' + id + '.json')).json();
+  } else {
+    try {
+      const r = await fetch('/api/flag/' + id);
+      if (!r.ok) throw 0;
+      f = await r.json();
+    } catch (e) {
+      f = await (await fetch('./flags/' + id + '.json')).json();
+    }
+  }
+  if (!f || f.error) return;
+  $('#m-title').textContent = `${f.nickname} — ${f.song || f.uid}`;
+  $('#m-sub').innerHTML =
+    `<span class="sev ${esc(f.severity)}">${esc(f.severity)}</span>
+     <span class="rule">${esc(f.rule)}</span> · ${esc(f.chart_label)}
+     · ${esc(f.platform)} · <span class="muted">${esc(f.flag_id)}</span>`;
+  const cells = [
+    ['score', fmt(f.score)], ['accuracy', Number(f.acc).toFixed(2) + '%'],
+    ['judge', f.judge], ['miss', f.miss], ['combo', f.combo], ['hp', fmt(f.hp)],
+    ['character', `${f.character_uid}`], ['elfin', `${f.elfin_uid}`],
+    ['user id', `<span style="font-size:11px">${esc(f.user_id)}</span>`],
+  ];
+  $('#m-grid').innerHTML = cells.map(([k, v]) =>
+    `<div class="cell"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  $('#m-evidence').innerHTML = Object.entries(f.evidence || {})
+    .map(([k, v]) => `<div><span class="k">${esc(k)}</span> = ${esc(v)}</div>`).join('')
+    || '<span class="muted">none</span>';
+  $('#m-remark').textContent = f.remark;
+  $('#m-actions').innerHTML = `
+    <button class="btn" onclick="copyRemark()">📋 copy remark</button>
+    <a class="btn ghost" href="${esc(f.links.player)}" target="_blank" rel="noopener">player page</a>
+    <a class="btn ghost" href="${esc(f.links.song)}" target="_blank" rel="noopener">song page</a>
+    <a class="btn ghost" href="${esc(f.links.player_api)}" target="_blank" rel="noopener">player api</a>
+    <a class="btn ghost" href="${esc(f.links.portal)}" target="_blank" rel="noopener">open official report form ↗</a>`;
+  $('#overlay').classList.add('open');
+}
+
+function closeModal() { $('#overlay').classList.remove('open'); }
+$('#overlay').addEventListener('click', e => {
+  if (e.target.id === 'overlay') closeModal();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+async function copyRemark() {
+  try { await navigator.clipboard.writeText($('#m-remark').textContent); }
+  catch { /* clipboard blocked: select instead */ }
+  const t = $('#toast'); t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 1500);
+}
+
+document.querySelectorAll('.sev-btn').forEach(b =>
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.sev-btn').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); SEV = b.dataset.sev; loadFlags();
+  }));
+$('#rule-filter').addEventListener('change', e => { RULE = e.target.value; loadFlags(); });
+let timer;
+$('#search').addEventListener('input', e => {
+  clearTimeout(timer);
+  timer = setTimeout(() => { Q = e.target.value.trim(); loadFlags(); }, 250);
+});
+document.querySelectorAll('th[data-sort]').forEach(th =>
+  th.addEventListener('click', () => {
+    const k = th.dataset.sort;
+    SORT = {key: k, dir: SORT.key === k ? -SORT.dir : 1};
+    render();
+  }));
+
+loadStats();
+loadFlags();
+</script>
+</body>
+</html>

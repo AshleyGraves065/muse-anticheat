@@ -1,0 +1,70 @@
+name: daily-resync
+
+on:
+  schedule:
+    - cron: '0 2 * * *'   # 03:00/04:00 Europe/Brussels (winter/summer)
+  workflow_dispatch:       # manual trigger
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: museac-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      # keep the leaderboard cache between runs (~4800 files)
+      - uses: actions/cache@v4
+        with:
+          path: data/cache
+          key: museac-cache-${{ github.run_id }}
+          restore-keys: |
+            museac-cache-
+
+      - name: Install deps
+        run: pip install -r requirements.txt
+
+      - name: Scan leaderboard (full refresh)
+        env:
+          MUSEAC_WHITELIST: ${{ secrets.MUSEAC_WHITELIST }}
+        run: python -X utf8 -m museac scan --refresh
+
+      - name: Analyze
+        env:
+          MUSEAC_WHITELIST: ${{ secrets.MUSEAC_WHITELIST }}
+        run: python -X utf8 -m museac analyze
+
+      - name: Detector tests
+        run: python -X utf8 tests/test_detectors.py
+
+      - name: Export static site
+        env:
+          MUSEAC_WHITELIST: ${{ secrets.MUSEAC_WHITELIST }}
+        run: python -X utf8 scripts/export_site.py
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
