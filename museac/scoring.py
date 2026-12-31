@@ -16,6 +16,29 @@ from .models import Play
 # score is a lone outlier and must never define a ceiling.
 OUTLIER_FACTOR = 1.5
 
+# ---------------------------------------------------------------------------
+# Exact in-game scoring formula (reverse-engineered from GameAssembly.dll,
+# IL2CPP build sha256 1b32ebb9...; Ghidra decompilation of
+# BattleRoleAttributeComponent.CalScore @ 0x180970a40 and friends):
+#
+#   per note:  score_i = round( (sum(rates) - 4.0) * BattleScore_i * comboMult )
+#   comboMult = 1.0 + min( round(combo / 10) * 0.1, cap_config )
+#   rates      = 5 config floats (offsets 0x38/0x98/0xd4/0xdc/0xe0 of the
+#                battle ScriptableObject; each 1.0 at rest, raised by fever
+#                and character/elfin skills)
+#   BattleScore_i = MusicData+0xfc (per-note base from the chart config),
+#                overridden by MusicData+0x15c when a skill rewrites it
+#                (MusicData.ChangeNoteScore: +0x15c = round(+0xfc * rate))
+#   final      = TaskStageTarget.GetScore = round(raw_total * config_factor)
+#
+# Attack path: note hit -> BaseEnemyObjectController.OnControllerAttacked ->
+# BattleRoleAttributeComponent.AttackScore -> CalScore -> TaskStageTarget
+# .AddScore. The per-note base and the rate/combo caps are runtime configs
+# (not recoverable from static assets), so ceilings here stay data-driven;
+# the formula bounds *why* a legit score can never exceed base * rates_max
+# * comboCap per note.
+# ---------------------------------------------------------------------------
+
 
 @dataclass(slots=True, frozen=True)
 class Ceiling:
