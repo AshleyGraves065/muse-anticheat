@@ -5,6 +5,8 @@ maximum plausible score per chart from perfect-run consensus, flags anything
 that cannot legitimately exist, and files evidence-based reports on the
 official PeroPero customer-service portal.
 
+**Live dashboard:** https://ashleygraves065.github.io/muse-anticheat/
+
 ## How it works
 
 1. **Fetch** — pulls the live leaderboard (top 2000) for every chart and
