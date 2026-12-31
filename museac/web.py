@@ -128,6 +128,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "not found"}, 404)
             return
 
+        if path == "/api/ceilings":
+            p = FLAGS_DIR / "ceilings.json"
+            if p.exists():
+                self._json(json.loads(p.read_text(encoding="utf-8")))
+            else:
+                self._json({})
+            return
+
         if path == "/api/stats":
             rows = load_flags()
             by_sev: dict[str, int] = {}

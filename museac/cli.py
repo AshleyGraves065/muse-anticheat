@@ -13,7 +13,7 @@ from rich.table import Table
 from .config import FLAGS_DIR, PLATFORMS, TOP_LIMIT
 from .models import Chart, Flag, Names
 from .report import render_report, render_summary
-from .scanner import cache_groups, load_catalog, run_scan, save_flags
+from .scanner import cache_groups, load_catalog, run_scan, save_ceilings, save_flags
 
 console = Console()
 
@@ -58,6 +58,7 @@ async def cmd_scan(args: argparse.Namespace) -> int:
             console.print(f"  [yellow]- {e}[/]")
 
     path = save_flags(result.flags, result.charts)
+    save_ceilings(result.ceilings)
     console.print(render_summary(result.flags, result.charts, result.names))
     console.print(f"\nflags written: [bold]{path}[/]")
     console.print(
@@ -90,6 +91,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
 
     index = {c.uid: c for c in charts}
     flags: list[Flag] = []
+    ceilings: dict[str, dict[str, int]] = {}
     # one (uid, diff) group at a time: a full cache holds ~10M rows
     for (uid, diff), files in groups.items():
         plays = []
@@ -105,12 +107,17 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         if not plays:
             continue
         model = build_model(plays, uid, diff)
+        ceilings[f"{uid}_{diff}"] = {
+            "c": model.chart_ceiling.score,
+            "l": max((p.score for p in plays if not p.modern), default=0),
+        }
         chart = index.get(uid) or _chart_stub(uid, diff)
         flags.extend(run_detectors(plays, model, chart, names, acc_exc))
 
     from .scanner import save_flags
 
     path = save_flags(flags, charts)
+    save_ceilings(ceilings)
     console.print(f"flags written: [bold]{path}[/]")
     console.print(render_summary(flags, charts, names))
     return 0

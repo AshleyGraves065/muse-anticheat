@@ -104,6 +104,31 @@
     border-radius: 20px; display: none; z-index: 99; font-weight: 600;
   }
   .empty { text-align: center; color: var(--dim); padding: 50px 0; }
+  /* player check */
+  .pc-input-row { display: flex; gap: 8px; margin: 10px 0; }
+  #pc-q { flex: 1; min-width: 0; }
+  .pc-hit {
+    display: flex; justify-content: space-between; gap: 10px;
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 12px; margin: 4px 0; cursor: pointer;
+  }
+  .pc-hit:hover { border-color: var(--pink); }
+  .pc-hit .uid { color: var(--dim); font-size: 11px; font-family: Consolas, monospace; }
+  .verdict {
+    display: inline-block; padding: 4px 12px; border-radius: 6px;
+    font-weight: 700; font-size: 13px; letter-spacing: .5px; margin: 6px 0;
+  }
+  .verdict.clean { background: #173d22; color: var(--low); border: 1px solid var(--low); }
+  .verdict.bad { background: #4a1220; color: var(--crit); border: 1px solid var(--crit); }
+  .verdict.warn { background: #453000; color: var(--high); border: 1px solid var(--high); }
+  .pc-plays { max-height: 260px; overflow-y: auto; margin-top: 8px; }
+  .pc-plays table { font-size: 12px; }
+  .pc-flagline {
+    background: #2a0f1a; border: 1px solid var(--crit); border-radius: 8px;
+    padding: 7px 12px; margin: 5px 0; cursor: pointer; font-size: 13px;
+  }
+  .pc-flagline:hover { filter: brightness(1.2); }
+  .pc-note { color: var(--dim); font-size: 12px; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -113,6 +138,8 @@
   <span class="stat"><b id="st-players">–</b> players</span>
   <span class="stat" id="st-crit"></span>
   <span class="stat muted" id="st-time"></span>
+  <button class="sev-btn" id="pc-open" style="margin-left:auto"
+          title="check any player live">🔍 check player</button>
 </header>
 
 <div class="filters">
@@ -157,10 +184,24 @@
   </div>
 </div>
 
+<div class="overlay" id="pc-overlay">
+  <div class="modal">
+    <button class="close" onclick="closePlayer()">×</button>
+    <h2>🔍 Player check</h2>
+    <div class="sub">live lookup on musedash.moe — any player, not only flagged ones</div>
+    <div class="pc-input-row">
+      <input type="search" id="pc-q" placeholder="type a nickname… (min 2 chars)">
+      <button class="btn" id="pc-go">search</button>
+    </div>
+    <div id="pc-results"></div>
+    <div id="pc-detail"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast">copied!</div>
 
 <script>
-let FLAGS = [], SORT = {key: 'severity', dir: 1}, SEV = '', RULE = '', Q = '';
+let FLAGS = [], ALL_FLAGS = [], SORT = {key: 'severity', dir: 1}, SEV = '', RULE = '', Q = '';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g,
@@ -207,6 +248,7 @@ async function loadFlags() {
   let data;
   if (STATIC) {
     data = await (await fetch('./flags.json')).json();
+    if (!ALL_FLAGS.length) ALL_FLAGS = data.flags || [];
     data.flags = (data.flags || []).filter(d =>
       (!SEV || d.severity === SEV) &&
       (!RULE || d.rule === RULE) &&
@@ -217,8 +259,10 @@ async function loadFlags() {
       const r = await fetch('/api/flags?' + q);
       if (!r.ok) throw 0;
       data = await r.json();
+      if (!ALL_FLAGS.length) ALL_FLAGS = data.flags || [];
     } catch (e) {
       data = await (await fetch('./flags.json')).json();
+      if (!ALL_FLAGS.length) ALL_FLAGS = data.flags || [];
       data.flags = (data.flags || []).filter(d =>
         (!SEV || d.severity === SEV) &&
         (!RULE || d.rule === RULE) &&
@@ -227,6 +271,7 @@ async function loadFlags() {
     }
   }
   FLAGS = data.flags;
+  if (!ALL_FLAGS.length) ALL_FLAGS = data.flags;
   render();
 }
 
@@ -336,6 +381,177 @@ document.querySelectorAll('th[data-sort]').forEach(th =>
     SORT = {key: k, dir: SORT.key === k ? -SORT.dir : 1};
     render();
   }));
+
+// ---- live player check (api.musedash.moe reflects any origin) ----
+const MOE = 'https://api.musedash.moe';
+let CEILINGS = null, pcTimer;
+
+async function loadCeilings() {
+  if (CEILINGS) return CEILINGS;
+  try {
+    if (STATIC) CEILINGS = await (await fetch('./ceilings.json')).json();
+    else {
+      try {
+        const r = await fetch('/api/ceilings');
+        if (!r.ok) throw 0;
+        CEILINGS = await r.json();
+      } catch (e) {
+        CEILINGS = await (await fetch('./ceilings.json')).json();
+      }
+    }
+  } catch (e) { CEILINGS = {}; }
+  return CEILINGS;
+}
+
+function openPlayer() {
+  $('#pc-overlay').classList.add('open');
+  setTimeout(() => $('#pc-q').focus(), 50);
+}
+function closePlayer() { $('#pc-overlay').classList.remove('open'); }
+$('#pc-open').addEventListener('click', openPlayer);
+$('#pc-overlay').addEventListener('click', e => {
+  if (e.target.id === 'pc-overlay') closePlayer();
+});
+
+async function pcSearch() {
+  const term = $('#pc-q').value.trim();
+  const box = $('#pc-results');
+  if (term.length < 2) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="muted">searching…</div>';
+  let rows;
+  try {
+    const r = await fetch(`${MOE}/search/${encodeURIComponent(term)}`);
+    rows = await r.json();
+  } catch (e) {
+    box.innerHTML = '<div class="muted">search failed (network/CORS)</div>';
+    return;
+  }
+  if (!Array.isArray(rows) || !rows.length) {
+    box.innerHTML = '<div class="muted">no player matches.</div>';
+    return;
+  }
+  // server returns every substring match; dedupe by uid and cap display
+  const seen = new Set(), hits = [];
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length < 2) continue;
+    const [nick, uid] = row;
+    if (seen.has(uid)) continue;
+    seen.add(uid);
+    hits.push([nick, uid]);
+    if (hits.length >= 30) break;
+  }
+  box.innerHTML = hits.map(([nick, uid]) => `
+    <div class="pc-hit" data-uid="${esc(uid)}" data-nick="${esc(nick)}">
+      <span>${esc(nick)}</span><span class="uid">${esc(uid)}</span>
+    </div>`).join('') +
+    (rows.length > hits.length
+      ? `<div class="pc-note">showing ${hits.length} of ${rows.length} matches — be more specific</div>` : '');
+  box.querySelectorAll('.pc-hit').forEach(el =>
+    el.addEventListener('click', () => pcPlayer(el.dataset.uid, el.dataset.nick)));
+}
+
+async function pcPlayer(uid, nickHint) {
+  const box = $('#pc-detail');
+  box.innerHTML = '<div class="muted">loading player…</div>';
+  await loadCeilings();
+  let data;
+  try {
+    const r = await fetch(`${MOE}/player/${uid}`);
+    if (!r.ok) throw 0;
+    data = await r.json();
+  } catch (e) {
+    box.innerHTML = '<div class="muted">player fetch failed.</div>';
+    return;
+  }
+  const plays = (data.plays || []).filter(p => p && p.uid && p.score != null);
+  const nick = (data.user && data.user.nickname) || nickHint || uid;
+
+  // known flags for this player (from our full list, not the filtered view)
+  const mine = ALL_FLAGS.filter(f => f.user_id === uid);
+
+  // live score-ceiling check against the last scan's snapshot
+  const over = [];
+  for (const p of plays) {
+    const c = CEILINGS[`${p.uid}_${p.difficulty}`];
+    if (!c) continue;
+    const limit = Math.max(c.c || 0, c.l || 0);
+    if (limit && p.score > limit * 1.02) {
+      over.push({p, limit, pct: (p.score / limit - 1) * 100});
+    }
+  }
+  over.sort((a, b) => b.pct - a.pct);
+
+  let verdict;
+  if (mine.length) {
+    verdict = `<span class="verdict bad">🚩 FLAGGED — ${mine.length} rule hit${mine.length > 1 ? 's' : ''}</span>`;
+  } else if (over.length) {
+    verdict = `<span class="verdict warn">⚠ SUSPECT — ${over.length} score${over.length > 1 ? 's' : ''} over ceiling</span>`;
+  } else {
+    verdict = `<span class="verdict clean">✅ NOT DETECTED</span>`;
+  }
+
+  const flagLines = mine.map(f => `
+    <div class="pc-flagline" data-id="${esc(f.flag_id)}">
+      <span class="sev ${esc(f.severity)}">${esc(f.severity)}</span>
+      <span class="rule">${esc(f.rule)}</span>
+      — ${esc(f.song || f.uid)} <span class="muted">[${esc(f.uid)}/${f.difficulty}]</span>
+      <span class="muted">score ${fmt(f.score)}</span>
+    </div>`).join('');
+
+  const overLines = over.slice(0, 10).map(o => `
+    <div class="pc-flagline" style="border-color:var(--high);background:#2a1d05">
+      <span class="rule">${esc(o.p.uid)}/${o.p.difficulty}</span>
+      score <b>${fmt(o.p.score)}</b> vs ceiling <b>${fmt(o.limit)}</b>
+      <span style="color:var(--high)">+${o.pct.toFixed(1)}%</span>
+    </div>`).join('');
+
+  const sorted = [...plays].sort((a, b) => b.score - a.score).slice(0, 15);
+  const playRows = sorted.map(p => {
+    const c = CEILINGS[`${p.uid}_${p.difficulty}`];
+    const limit = c ? Math.max(c.c || 0, c.l || 0) : 0;
+    const bad = limit && p.score > limit * 1.02;
+    return `<tr${bad ? ' style="color:var(--high)"' : ''}>
+      <td>${esc(p.uid)} <span class="muted">/${p.difficulty}</span></td>
+      <td class="score">${fmt(p.score)}</td>
+      <td class="score">${Number(p.acc).toFixed(2)}%</td>
+      <td class="muted">${esc(p.platform)}</td>
+      <td class="muted">${p.history && p.history.lastRank != null ? '#' + p.history.lastRank : ''}</td>
+      <td class="muted">${esc(p.character_uid)}/${esc(p.elfin_uid)}</td>
+    </tr>`;
+  }).join('');
+
+  box.innerHTML = `
+    <h2 style="margin-top:14px">${esc(nick)}</h2>
+    <div class="sub"><span style="font-family:Consolas,monospace;font-size:11px">${esc(uid)}</span>
+      · ${plays.length} plays on record</div>
+    ${verdict}
+    ${flagLines ? `<div style="margin-top:8px">${flagLines}</div>` : ''}
+    ${overLines ? `<div style="margin-top:8px">
+       <div class="pc-note">over ceiling (from last scan):</div>${overLines}</div>` : ''}
+    <div class="pc-note">Live check covers <b>score ceilings</b> only — miss/judge/combo/HP
+      rules need the daily scan (leaderboard fields). "NOT DETECTED" = no signal in
+      ${fmt(ALL_FLAGS.length)} known flags + score ceilings, not a guarantee.</div>
+    <div class="pc-plays"><table>
+      <thead><tr><th>chart</th><th>score</th><th>acc</th><th>plat</th><th>rank</th><th>char/elfin</th></tr></thead>
+      <tbody>${playRows || '<tr><td colspan="6" class="muted">no plays</td></tr>'}</tbody>
+    </table></div>
+    <div class="actions">
+      <a class="btn ghost" href="https://musedash.moe/player/${esc(uid)}" target="_blank" rel="noopener">musedash.moe page ↗</a>
+      <a class="btn ghost" href="${MOE}/player/${esc(uid)}" target="_blank" rel="noopener">raw api ↗</a>
+    </div>`;
+
+  box.querySelectorAll('.pc-flagline[data-id]').forEach(el =>
+    el.addEventListener('click', () => { closePlayer(); openFlag(el.dataset.id); }));
+}
+
+$('#pc-go').addEventListener('click', pcSearch);
+$('#pc-q').addEventListener('input', () => {
+  clearTimeout(pcTimer);
+  pcTimer = setTimeout(pcSearch, 450);
+});
+$('#pc-q').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { clearTimeout(pcTimer); pcSearch(); }
+});
 
 loadStats();
 loadFlags();

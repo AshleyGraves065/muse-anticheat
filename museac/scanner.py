@@ -29,6 +29,7 @@ class ScanResult:
     n_charts_modelled: int
     fetched: int
     errors: list[str]
+    ceilings: dict[str, dict[str, int]]
 
 
 def _cache_path(uid: str, diff: int, platform: str) -> Path:
@@ -99,6 +100,7 @@ async def run_scan(
     groups = [(c.uid, d) for c in charts for d in c.available_diffs()]
     flags: list[Flag] = []
     errors: list[str] = []
+    ceilings: dict[str, dict[str, int]] = {}
     state = {"fetched": 0, "done": 0, "plays": 0, "modelled": 0}
     lock = asyncio.Lock()
 
@@ -130,6 +132,14 @@ async def run_scan(
                 model = build_model(group_plays, chart_uid, diff)
                 flags.extend(run_detectors(group_plays, model, chart, names,
                                            acc_exceptions))
+                # ceiling snapshot for the site's live player check:
+                # c = modern chart ceiling, l = best legacy score (legacy
+                # records are outside the model, so they cap the check too)
+                ceilings[f"{chart_uid}_{diff}"] = {
+                    "c": model.chart_ceiling.score,
+                    "l": max((p.score for p in group_plays if not p.modern),
+                             default=0),
+                }
                 state["modelled"] += 1
             state["plays"] += len(group_plays)
             async with lock:
@@ -142,7 +152,7 @@ async def run_scan(
     return ScanResult(
         charts=charts, flags=flags, names=names, acc_exceptions=acc_exceptions,
         n_plays=state["plays"], n_charts_modelled=state["modelled"],
-        fetched=state["fetched"], errors=errors,
+        fetched=state["fetched"], errors=errors, ceilings=ceilings,
     )
 
 
@@ -150,6 +160,14 @@ async def load_catalog(client: httpx.AsyncClient) -> tuple[list[Chart], Names]:
     albums = await moe_albums(client)
     ce = await moe_ce(client)
     return build_charts(albums), Names.from_ce(ce)
+
+
+def save_ceilings(ceilings: dict[str, dict[str, int]]) -> Path:
+    """Write the per-chart ceiling snapshot used by the site's live check."""
+    FLAGS_DIR.mkdir(parents=True, exist_ok=True)
+    path = FLAGS_DIR / "ceilings.json"
+    path.write_text(json.dumps(ceilings, ensure_ascii=False), encoding="utf-8")
+    return path
 
 
 def save_flags(flags: list[Flag], charts: list[Chart]) -> Path:

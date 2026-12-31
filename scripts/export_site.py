@@ -77,6 +77,14 @@ def main() -> None:
     (OUT / "stats.json").write_text(
         json.dumps(stats, ensure_ascii=False), encoding="utf-8")
 
+    # ceiling snapshot for the site's live player check (may be absent)
+    from museac.config import FLAGS_DIR as _FID
+    ceil_src = _FID / "ceilings.json"
+    if ceil_src.exists():
+        shutil.copy2(ceil_src, OUT / "ceilings.json")
+    else:
+        (OUT / "ceilings.json").write_text("{}", encoding="utf-8")
+
     print(f"site/ built: {len(details)} flags, "
           f"{len(list((OUT / 'flags').glob('*.json')))} detail files")
 
