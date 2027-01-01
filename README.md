@@ -71,13 +71,16 @@ official PeroPero customer-service portal.
    - name search (`/search/<substring>`) → pick a player → full play
      history (`/player/<uid>`)
    - verdict: 🚩 **FLAGGED** (matches a known flag), ⚠ **SUSPECT**
-     (a live score sits >2% over the last scan's chart ceiling),
+     (a live score sits >2% over the last scan's chart ceiling, or >5%
+     over the deterministic model ceiling),
      ✅ **NOT DETECTED** (no signal — an honest "nothing found", not a
      certificate of innocence)
    - the live pass only covers score ceilings; miss/judge/combo/HP rules
      need leaderboard fields and run in the daily scan. Ceilings are
      exported to `ceilings.json` (`c` = modern ceiling, `l` = best legacy
-     score, legacy records sit outside the model).
+     score, legacy records sit outside the model, `m` = deterministic
+     model ceiling — catches a repeated cheated cluster that
+     pushed `c` above any real score).
 
 ## Usage
 
