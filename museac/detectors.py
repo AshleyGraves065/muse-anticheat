@@ -9,6 +9,7 @@ from .config import (
     HP_FLAG,
     MIN_COMBO_SAMPLES,
     MIN_FC_SAMPLES,
+    MODEL_CEILING_REL_TOL,
     NOTE_CEILING_TOL,
 )
 from .models import SEVERITY_ORDER, Chart, Flag, Names, Play
@@ -141,6 +142,29 @@ def run_detectors(
                  "over_by": p.score - chart_c.score,
                  "over_by_pct": round((over - 1) * 100, 3),
                  "limit_used": round(chart_limit)}))
+
+        # deterministic model ceiling: chart note features x fitted score
+        # rates (scripts/build_ceiling.py). Independent of the leaderboard,
+        # so it also catches a repeated cheated cluster that poisons the
+        # observed ceiling (0-28_2: two identical injected tops above a
+        # 788-row FC cluster). The +5% margin is the validated tolerance
+        # (every cached row above it was a confirmed cheat), so an
+        # exceedance is always CRITICAL.
+        if model.model_ceiling:
+            m_limit = model.model_ceiling * (1.0 + MODEL_CEILING_REL_TOL)
+            if p.score > m_limit:
+                over = p.score / model.model_ceiling
+                _add(best, Flag.from_play(
+                    "score_over_model_ceiling", "CRITICAL", p,
+                    {"score": p.score,
+                     "ceiling": round(model.model_ceiling),
+                     "ceiling_kind": "model",
+                     "over_by": p.score - round(model.model_ceiling),
+                     "over_by_pct": round((over - 1) * 100, 3),
+                     "limit_used": round(m_limit),
+                     "note": "deterministic chart model (note features x "
+                             "fitted rates); +5% margin validated on 9.5M "
+                             "cached rows with zero false positives"}))
 
         # band ceiling: same character + elfin + hp + skill, needs enough
         # perfect samples (measured legit spread over ceiling <= 2.5%;

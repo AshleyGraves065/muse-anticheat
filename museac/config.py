@@ -47,6 +47,14 @@ NOTE_POISON_GAP_PCT = 10.0
 # above = injected (2.1e9, 143130464, 99614720, 8888/999999-style)
 HP_FLAG = 999999
 
+# --- deterministic model ceiling ------------------------------------------
+# per-chart predicted max (chart note features x fitted per-loadout score
+# rates, scripts/build_ceiling.py -> data/chart_ceiling.json). Independent
+# of the leaderboard, so it also fires when a repeated cheated cluster
+# poisons the observed ceiling. Margin validated on 9.5M cached rows:
+# every row above +5% was a confirmed cheat, legit spread stayed below.
+MODEL_CEILING_REL_TOL = 0.05
+
 # --- exempt accounts -----------------------------------------------------
 # never turned into a report, kept OUT of source: data/exempt.txt +
 # MUSEAC_EXEMPT env (published code and the web API never contain the

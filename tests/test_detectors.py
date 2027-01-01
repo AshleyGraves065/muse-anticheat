@@ -208,6 +208,47 @@ def test_note_ceiling_needs_repeated_cluster():
     assert not any(f.rule == "combo_over_note_ceiling" for f in flags), flags
 
 
+def test_model_ceiling_data_wired():
+    # the committed deterministic ceiling (data/chart_ceiling.json) reaches
+    # the model; unknown charts simply have no model rule
+    model = build_model([], "0-48", 1)
+    assert model.model_ceiling >= 128020, model.model_ceiling
+    assert build_model([], "no-such-chart", 0).model_ceiling == 0.0
+
+
+def test_model_ceiling_margin():
+    # rows inside the validated +5% band are not flagged; above it the
+    # deterministic model says the score is impossible
+    plays = [make_play(user_id=f"u{i}") for i in range(5)]
+    model = build_model(plays, "0-48", 1)
+    model.model_ceiling = 200000.0
+    plays.append(make_play(user_id="band", score=209000))  # +4.5%
+    flags = run_detectors(plays, model, CHART, NAMES, set())
+    assert not any(f.rule == "score_over_model_ceiling" for f in flags), flags
+
+    plays.append(make_play(user_id="impossible", score=211000))  # +5.5%
+    model = build_model(plays, "0-48", 1)
+    model.model_ceiling = 200000.0
+    flags = run_detectors(plays, model, CHART, NAMES, set())
+    hit = [f for f in flags if f.rule == "score_over_model_ceiling"]
+    assert [f.user_id for f in hit] == ["impossible"], hit
+    assert all(f.severity == "CRITICAL" for f in hit), hit
+    # the model rule never touches the legit rows of this chart
+    assert not any(f.rule == "score_over_model_ceiling"
+                   and f.user_id.startswith("u") for f in flags), flags
+
+
+def test_model_ceiling_missing_data_disables_rule():
+    # no ceiling data -> the model rule stays silent, others still run
+    plays = [make_play(user_id=f"u{i}") for i in range(5)]
+    model = build_model(plays, "0-48", 1)
+    model.model_ceiling = 0.0
+    plays.append(make_play(user_id="cheater", score=999999))
+    flags = run_detectors(plays, model, CHART, NAMES, set())
+    assert not any(f.rule == "score_over_model_ceiling" for f in flags), flags
+    assert any(f.rule == "score_over_chart_ceiling" for f in flags), flags
+
+
 if __name__ == "__main__":
     import traceback
 

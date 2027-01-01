@@ -34,6 +34,13 @@ official PeroPero customer-service portal.
    - `score_over_chart_ceiling` / `score_over_combo_ceiling` (relative
      tolerance 2% / 3% perfect + 8% imperfect, n>=3 band samples,
      >10% over → CRITICAL)
+   - `score_over_model_ceiling` — the deterministic chart model (note
+      features from the game bundles × per-loadout score rates fitted on
+      clustered FC runs, `scripts/build_ceiling.py` →
+      `data/chart_ceiling.json`). Independent of the leaderboard, so it
+      also fires when a repeated cheated cluster poisons the observed
+      ceiling; margin +5% validated on 9.5M rows with zero false
+      positives → always CRITICAL
     - `combo_over_note_ceiling` — the note-count invariant: missless
       runs pin the chart's true note count (FC combos are point masses,
       e.g. 1833/1833 @115), so any higher combo is impossible. The

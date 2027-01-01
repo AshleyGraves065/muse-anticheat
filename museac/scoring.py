@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from .config import (
     CHART_POISON_GAP_PCT,
     COMBO_POISON_GAP_PCT,
+    DATA_DIR,
     MIN_COMBO_SAMPLES,
     NOTE_POISON_GAP_PCT,
 )
@@ -14,6 +17,26 @@ from .models import Play
 # legit loadout spread on one chart tops out at 1.49x (143 charts) --
 # above 1.5x the next distinct score is a lone outlier, never a ceiling
 OUTLIER_FACTOR = 1.5
+
+
+@lru_cache(maxsize=1)
+def _model_ceilings() -> dict[str, float]:
+    """data/chart_ceiling.json -- deterministic per-chart predicted max,
+    built by scripts/build_ceiling.py from the chart note features
+    (data/chart_features.jsonl) and the cached leaderboard."""
+    path = DATA_DIR / "chart_ceiling.json"
+    if not path.exists():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: float(v) for k, v in raw.items() if v}
+
+
+def model_ceiling_for(uid: str, difficulty: int) -> float | None:
+    """Predicted max score of this chart under legitimate play, if modelled."""
+    return _model_ceilings().get(f"{uid}_{difficulty}")
 
 # ---------------------------------------------------------------------------
 # Exact in-game scoring (Ghidra decompilation of GameAssembly.dll, IL2CPP
@@ -100,6 +123,8 @@ class ChartModel:
     # missless-run combo cluster == the chart's true note count; combo
     # above it is impossible (see NOTE_* in config)
     note_ceiling: Ceiling = Ceiling()
+    # deterministic predicted max from the chart model (0.0 = not modelled)
+    model_ceiling: float = 0.0
     n_plays: int = 0
     n_modern: int = 0
     n_perfect: int = 0
@@ -119,6 +144,7 @@ class ChartModel:
 def build_model(plays: list[Play], uid: str, difficulty: int) -> ChartModel:
     model = ChartModel(uid=uid, difficulty=difficulty)
     model.n_plays = len(plays)
+    model.model_ceiling = model_ceiling_for(uid, difficulty) or 0.0
 
     exact: dict[tuple[int, int, int, str], list[int]] = defaultdict(list)
     chart_scores: list[int] = []
