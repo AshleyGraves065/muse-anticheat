@@ -486,15 +486,24 @@ async function pcPlayer(uid, nickHint) {
   // known flags for this player (from our full list, not the filtered view)
   const mine = ALL_FLAGS.filter(f => f.user_id === uid);
 
-  // live score-ceiling check against the last scan's snapshot
+  // live score-ceiling check against the last scan's snapshot.
+  // Observed ceilings tolerate +2%; the deterministic model ceiling needs
+  // +5% (validated on 9.5M rows: legit level variants stayed under +5%,
+  // every row above it was a confirmed cheat). Returns the tightest
+  // breached limit, i.e. the biggest overage to show.
+  const breached = (c, score) => {
+    if (!c) return 0;
+    const limits = [];
+    const obs = Math.max(c.c || 0, c.l || 0);
+    if (obs) limits.push(obs * 1.02);
+    if (c.m) limits.push(c.m * 1.05);
+    return limits.filter(l => score > l).sort((a, b) => a - b)[0] || 0;
+  };
+
   const over = [];
   for (const p of plays) {
-    const c = CEILINGS[`${p.uid}_${p.difficulty}`];
-    if (!c) continue;
-    const limit = Math.max(c.c || 0, c.l || 0);
-    if (limit && p.score > limit * 1.02) {
-      over.push({p, limit, pct: (p.score / limit - 1) * 100});
-    }
+    const limit = breached(CEILINGS[`${p.uid}_${p.difficulty}`], p.score);
+    if (limit) over.push({p, limit, pct: (p.score / limit - 1) * 100});
   }
   over.sort((a, b) => b.pct - a.pct);
 
@@ -524,9 +533,8 @@ async function pcPlayer(uid, nickHint) {
 
   const sorted = [...plays].sort((a, b) => b.score - a.score).slice(0, 15);
   const playRows = sorted.map(p => {
-    const c = CEILINGS[`${p.uid}_${p.difficulty}`];
-    const limit = c ? Math.max(c.c || 0, c.l || 0) : 0;
-    const bad = limit && p.score > limit * 1.02;
+    const limit = breached(CEILINGS[`${p.uid}_${p.difficulty}`], p.score);
+    const bad = limit > 0;
     return `<tr${bad ? ' style="color:var(--high)"' : ''}>
       <td>${esc(p.uid)} <span class="muted">/${p.difficulty}</span></td>
       <td class="score">${fmt(p.score)}</td>

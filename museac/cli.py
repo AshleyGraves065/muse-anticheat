@@ -91,7 +91,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
 
     index = {c.uid: c for c in charts}
     flags: list[Flag] = []
-    ceilings: dict[str, dict[str, int]] = {}
+    ceilings: dict[str, dict[str, float]] = {}
     # one (uid, diff) group at a time: a full cache holds ~10M rows
     for (uid, diff), files in groups.items():
         plays = []
@@ -110,6 +110,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         ceilings[f"{uid}_{diff}"] = {
             "c": model.chart_ceiling.score,
             "l": max((p.score for p in plays if not p.modern), default=0),
+            "m": model.model_ceiling,
         }
         chart = index.get(uid) or _chart_stub(uid, diff)
         flags.extend(run_detectors(plays, model, chart, names, acc_exc))
