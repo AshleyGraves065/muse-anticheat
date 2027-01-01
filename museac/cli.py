@@ -213,6 +213,48 @@ async def _send_reports(
     return 0 if failed == 0 else 1
 
 
+async def _check_portal(rows: list[dict], console: Console) -> int:
+    """Read-only: which selected flags are pickable in the portal's top-50.
+
+    The form can only name a player the portal itself returns, so a record
+    outside a chart's top 50 has no entry to file against.
+    """
+    from .portal import PortalClient, album_for, match_top
+
+    sendable = blocked = 0
+    seen: set[tuple] = set()
+    async with PortalClient() as portal:
+        albums = await portal.albums()
+        for d in rows:
+            flag = _flag_from_dict(d)
+            key = (flag.platform, flag.uid, flag.difficulty,
+                   flag.nickname, flag.score)
+            if key in seen:
+                continue
+            seen.add(key)
+            song = d.get("song", flag.uid)
+            if not album_for(albums, flag.uid):
+                console.print(f"[yellow]no album  {flag.flag_id} "
+                              f"{flag.nickname} — {song}[/]")
+                blocked += 1
+                continue
+            entries = await portal.top(flag.platform, flag.uid,
+                                       flag.difficulty)
+            entry = match_top(entries, flag)
+            if entry:
+                console.print(f"[green]sendable  {flag.flag_id}[/] "
+                              f"{flag.nickname} — {song} (top {entry.top})")
+                sendable += 1
+            else:
+                console.print(f"[yellow]top-50 only {flag.flag_id}[/] "
+                              f"{flag.nickname} — {song}: not in top 50")
+                blocked += 1
+            await asyncio.sleep(0.2)
+    console.print(f"\nsendable={sendable} not-sendable={blocked} "
+                  "(portal has no row to file against)")
+    return 0
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     from .config import PORTAL_REPORT_URL
 
@@ -238,6 +280,9 @@ def cmd_report(args: argparse.Namespace) -> int:
     else:
         console.print("[red]pass a flag id or --all[/]")
         return 1
+
+    if args.dry_run:
+        return asyncio.run(_check_portal(selected, console))
 
     names = _load_names()
     for d in selected:
@@ -310,6 +355,10 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument(
         "--send", action="store_true",
         help="actually submit to the official portal (checkReport + getReport)",
+    )
+    r.add_argument(
+        "--dry-run", action="store_true",
+        help="read-only: check which selected flags are in the portal top-50",
     )
     r.set_defaults(func=cmd_report)
 

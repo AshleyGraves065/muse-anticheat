@@ -54,6 +54,10 @@ official PeroPero customer-service portal.
    - legacy records are excluded from acc/judge/uid invariants, not flagged
 4. **Report** — three tiers:
    - `report <flag_id>` / `report --all` — evidence block + links
+   - `report <flag_id> --dry-run` — read-only: which selected flags are
+      actually sendable (the form only names a player the portal returns
+      in `/form/getPCTop` / `getPhoneTop`, i.e. a chart's top 50; lower
+      has no row to file against)
    - `report <flag_id> --send` — files the report on the official portal
      (`service.peropero.net`, endpoints `/form/checkReport` then
      `/form/getReport`), mirroring the site's own flow. Opt-in only.
