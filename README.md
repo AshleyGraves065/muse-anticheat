@@ -60,7 +60,11 @@ official PeroPero customer-service portal.
       has no row to file against)
    - `report <flag_id> --send` — files the report on the official portal
      (`service.peropero.net`, endpoints `/form/checkReport` then
-     `/form/getReport`), mirroring the site's own flow. Opt-in only.
+     `/form/getReport`), mirroring the site's own flow. The daily
+      workflow runs it automatically for every flag the portal can
+      name (top-50 row); `checkReport` refuses users already under
+      investigation, so a case is never filed twice. Locally it
+      stays opt-in (`--send`).
    - portal redirect `https://service.peropero.net/#/report` for anything
      the form can't pre-fill (the form is a hash route and has no URL
      prefill; pick platform / song / difficulty / player and paste the

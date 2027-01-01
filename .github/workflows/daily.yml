@@ -76,6 +76,16 @@ jobs:
         with:
           path: site
 
+      # auto-report every flag the portal can actually name (top-50 row).
+      # checkReport refuses players already under investigation, so the
+      # daily run never re-files the same case; a portal hiccup must not
+      # block the site deploy, hence continue-on-error.
+      - name: Report to official portal
+        env:
+          MUSEAC_EXEMPT: ${{ secrets.MUSEAC_EXEMPT }}
+        continue-on-error: true
+        run: python -X utf8 -m museac report --all --send
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
