@@ -265,7 +265,6 @@ def cmd_report(args: argparse.Namespace) -> int:
         rows = [r for r in rows if r["rule"] in wanted]
     if args.all or (args.rule and not args.flag_id):
         selected = rows
-        selected = rows
     elif args.flag_id:
         match = [r for r in rows if r["flag_id"] == args.flag_id]
         if not match and args.flag_id.isdigit() and int(args.flag_id) < len(rows):
