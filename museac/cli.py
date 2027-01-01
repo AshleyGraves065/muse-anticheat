@@ -13,7 +13,7 @@ from rich.table import Table
 from .config import FLAGS_DIR, PLATFORMS, TOP_LIMIT
 from .models import Chart, Flag, Names
 from .report import render_report, render_summary
-from .scanner import cache_groups, load_catalog, run_scan, save_ceilings, save_flags
+from .scanner import cache_groups, ceiling_entry, load_catalog, run_scan, save_ceilings, save_flags
 
 console = Console()
 
@@ -107,11 +107,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
         if not plays:
             continue
         model = build_model(plays, uid, diff)
-        ceilings[f"{uid}_{diff}"] = {
-            "c": model.chart_ceiling.score,
-            "l": max((p.score for p in plays if not p.modern), default=0),
-            "m": model.model_ceiling,
-        }
+        ceilings[f"{uid}_{diff}"] = ceiling_entry(model, plays)
         chart = index.get(uid) or _chart_stub(uid, diff)
         flags.extend(run_detectors(plays, model, chart, names, acc_exc))
 

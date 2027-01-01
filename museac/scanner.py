@@ -132,17 +132,9 @@ async def run_scan(
                 model = build_model(group_plays, chart_uid, diff)
                 flags.extend(run_detectors(group_plays, model, chart, names,
                                            acc_exceptions))
-                # ceiling snapshot for the site's live player check:
-                # c = modern chart ceiling, l = best legacy score (legacy
-                # records are outside the model, so they cap the check too),
-                # m = deterministic model ceiling (fires even when a
-                # repeated cheated cluster poisoned c)
-                ceilings[f"{chart_uid}_{diff}"] = {
-                    "c": model.chart_ceiling.score,
-                    "l": max((p.score for p in group_plays if not p.modern),
-                             default=0),
-                    "m": model.model_ceiling,
-                }
+                # ceiling snapshot for the site's live player check
+                ceilings[f"{chart_uid}_{diff}"] = ceiling_entry(
+                    model, group_plays)
                 state["modelled"] += 1
             state["plays"] += len(group_plays)
             async with lock:
@@ -163,6 +155,20 @@ async def load_catalog(client: httpx.AsyncClient) -> tuple[list[Chart], Names]:
     albums = await moe_albums(client)
     ce = await moe_ce(client)
     return build_charts(albums), Names.from_ce(ce)
+
+
+def ceiling_entry(model: ChartModel, plays: list[Play]) -> dict[str, float]:
+    """Snapshot row for the site's live player check.
+
+    c = modern chart ceiling, l = best legacy score (legacy records sit
+    outside the model), m = deterministic model ceiling — it still fires
+    when a repeated cheated cluster pushed c above any real score.
+    """
+    return {
+        "c": model.chart_ceiling.score,
+        "l": max((p.score for p in plays if not p.modern), default=0),
+        "m": model.model_ceiling,
+    }
 
 
 def save_ceilings(ceilings: dict[str, dict[str, float]]) -> Path:

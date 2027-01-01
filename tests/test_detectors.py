@@ -249,6 +249,23 @@ def test_model_ceiling_missing_data_disables_rule():
     assert any(f.rule == "score_over_chart_ceiling" for f in flags), flags
 
 
+def test_ceiling_snapshot_carries_model_ceiling():
+    # the site's live check reads c/l/m out of ceilings.json; dropping m
+    # would silently blind it to a poisoned observed ceiling
+    from museac.scanner import ceiling_entry
+
+    plays = [make_play(user_id=f"u{i}") for i in range(5)]
+    model = build_model(plays, "0-48", 1)
+    model.model_ceiling = 144765.0
+    entry = ceiling_entry(model, plays)
+    assert entry["m"] == 144765.0
+    assert entry["c"] == model.chart_ceiling.score
+    assert entry["l"] == 0                      # every fixture play is modern
+
+    legacy = make_play(user_id="old", score=999999, bms_version="")
+    assert ceiling_entry(model, plays + [legacy])["l"] == 999999
+
+
 if __name__ == "__main__":
     import traceback
 
