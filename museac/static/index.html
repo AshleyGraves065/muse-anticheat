@@ -403,6 +403,68 @@ async function loadCeilings() {
   return CEILINGS;
 }
 
+// ---- per-player flag history (history.json: every flag ever seen) ----
+let HIST_CACHE = null;
+
+async function loadHistory() {
+  if (!HIST_CACHE) {
+    try { HIST_CACHE = await jget('/api/history', './history.json'); }
+    catch (e) { HIST_CACHE = {flags: []}; }
+  }
+  return HIST_CACHE;
+}
+
+async function pcHistory(uid) {
+  const box = $('#pc-histbox');
+  if (box.style.display !== 'none' && box.dataset.uid === uid) {
+    box.style.display = 'none';   // second click on the same player: close
+    return;
+  }
+  box.dataset.uid = uid;
+  box.style.display = '';
+  box.innerHTML = '<div class="pc-note">loading history…</div>';
+  const h = await loadHistory();
+  const mine = (h.flags || []).filter(f => f.user_id === uid);
+  if (!mine.length) {
+    box.innerHTML = '<div class="pc-note">no flag history for this player.</div>';
+    return;
+  }
+  // one line per chart: every rule that ever fired there, with its span
+  const rank = {CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3};
+  const byChart = new Map();
+  for (const f of mine) {
+    const k = `${f.uid}/${f.difficulty}`;
+    const e = byChart.get(k) || {uid: f.uid, diff: f.difficulty,
+      song: f.song || f.uid, rules: new Set(), sev: f.severity,
+      score: f.score, first: f.first || '', last: f.last || '',
+      active: false, id: null};
+    e.rules.add(f.rule);
+    if ((rank[f.severity] ?? 9) < (rank[e.sev] ?? 9)) e.sev = f.severity;
+    if (f.first && (!e.first || f.first < e.first)) e.first = f.first;
+    if (f.last && f.last > e.last) e.last = f.last;
+    if (f.active) { e.active = true; e.id = f.flag_id; e.score = f.score; }
+    byChart.set(k, e);
+  }
+  const day = s => s ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : '?';
+  const rows = [...byChart.values()].sort((a, b) =>
+    ((rank[a.sev] ?? 9) - (rank[b.sev] ?? 9)) || b.last.localeCompare(a.last));
+  const live = rows.filter(r => r.active).length;
+  box.innerHTML =
+    `<div class="pc-note">flag history — ${rows.length} chart${rows.length > 1 ? 's' : ''}, ` +
+    `${live} still flagged${h.updated_at ? `, last scan ${day(h.updated_at)}` : ''}:</div>` +
+    rows.map(e => `
+    <div class="pc-flagline"${e.active ? ` data-id="${esc(e.id)}"` : ''}
+         style="${e.active ? '' : 'opacity:.55;border-color:var(--border)'}">
+      <span class="sev ${esc(e.sev)}">${esc(e.sev)}</span>
+      ${esc(e.song)} <span class="muted">[${esc(e.uid)}/${e.diff}]</span>
+      <span class="muted">score ${fmt(e.score)}</span> —
+      ${[...e.rules].map(r => `<span class="rule">${esc(r)}</span>`).join(', ')}
+      <span class="muted">· seen ${day(e.first)}→${day(e.last)}${e.active ? '' : ' · removed'}</span>
+    </div>`).join('');
+  box.querySelectorAll('.pc-flagline[data-id]').forEach(el =>
+    el.addEventListener('click', () => { closePlayer(); openFlag(el.dataset.id); }));
+}
+
 function openPlayer() {
   $('#pc-overlay').classList.add('open');
   setTimeout(() => $('#pc-q').focus(), 50);
@@ -560,13 +622,16 @@ async function pcPlayer(uid, nickHint) {
       <thead><tr><th>chart</th><th>score</th><th>acc</th><th>plat</th><th>rank</th><th>char/elfin</th></tr></thead>
       <tbody>${playRows || '<tr><td colspan="6" class="muted">no plays</td></tr>'}</tbody>
     </table></div>
+    <div id="pc-histbox" style="display:none;max-height:320px;overflow-y:auto;margin-top:8px"></div>
     <div class="actions">
+      <button class="btn ghost" id="pc-hist">📜 see history</button>
       <a class="btn ghost" href="https://musedash.moe/player/${esc(uid)}" target="_blank" rel="noopener">musedash.moe page ↗</a>
       <a class="btn ghost" href="${MOE}/player/${esc(uid)}" target="_blank" rel="noopener">raw api ↗</a>
     </div>`;
 
   box.querySelectorAll('.pc-flagline[data-id]').forEach(el =>
     el.addEventListener('click', () => { closePlayer(); openFlag(el.dataset.id); }));
+  $('#pc-hist').addEventListener('click', () => pcHistory(uid));
 }
 
 $('#pc-go').addEventListener('click', () => pcSearch(true));

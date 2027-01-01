@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 2 * * *'   # 03:00/04:00 Europe/Brussels (winter/summer)
   workflow_dispatch:       # manual trigger
+    inputs:
+      refresh:
+        description: 'full leaderboard refresh (slow, ~90 min); false = reuse cache for code-only deploys'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -37,10 +42,18 @@ jobs:
       - name: Install deps
         run: pip install -r requirements.txt
 
-      - name: Scan leaderboard (full refresh)
+      # cron and default dispatch refresh; refresh=false reuses the
+      # restored cache (code-only deploys finish in minutes)
+      - name: Scan leaderboard
         env:
           MUSEAC_EXEMPT: ${{ secrets.MUSEAC_EXEMPT }}
-        run: python -X utf8 -m museac scan --refresh
+          REFRESH: ${{ inputs.refresh }}
+        run: |
+          if [ "$REFRESH" = "false" ]; then
+            python -X utf8 -m museac scan
+          else
+            python -X utf8 -m museac scan --refresh
+          fi
 
       - name: Analyze
         env:
@@ -50,7 +63,9 @@ jobs:
       - name: Detector tests
         env:
           MUSEAC_EXEMPT: ${{ secrets.MUSEAC_EXEMPT }}
-        run: python -X utf8 tests/test_detectors.py
+        run: |
+          python -X utf8 tests/test_detectors.py
+          python -X utf8 tests/test_history.py
 
       - name: Export static site
         env:

@@ -81,6 +81,12 @@ official PeroPero customer-service portal.
      score, legacy records sit outside the model, `m` = deterministic
      model ceiling — catches a repeated cheated cluster that
      pushed `c` above any real score).
+    - **see history** button: every chart where this player was ever
+      flagged, served by `history.json` — the cumulative union of the
+      committed seed (`data/flag_history.json`), the history deployed on
+      Pages and the current scan. Each line carries `first`/`last` scan
+      stamps; flags gone from the leaderboard read `removed`
+      (`active: false`) instead of disappearing from the record.
 
 ## Usage
 
@@ -117,5 +123,6 @@ endpoints (`PORTAL_API_BASE`, `PORTAL_REPORT_URL`) and `REPORT_SEND_DELAY`
 
 ```bash
 python tests/test_detectors.py     # detector unit tests
+python tests/test_history.py       # flag history merge tests
 python test_portal.py              # portal read-only integration check
 ```

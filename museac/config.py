@@ -82,6 +82,8 @@ EXEMPT = _load_exempt()
 # the portal API instead (see museac.portal).
 PORTAL_API_BASE = "https://service.peropero.net:4396/api"
 PORTAL_REPORT_URL = "https://service.peropero.net/#/report"
+# deployed dashboard; export merges its history.json with each new scan
+PAGES_BASE = "https://ashleygraves065.github.io/muse-anticheat/"
 REPORT_URL = PORTAL_REPORT_URL
 # query params appended to REPORT_URL, .format(**flag) style
 REPORT_PARAMS: dict[str, str] = {}

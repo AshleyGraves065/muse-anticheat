@@ -85,8 +85,16 @@ def main() -> None:
     else:
         (OUT / "ceilings.json").write_text("{}", encoding="utf-8")
 
+    # cumulative flag history: seed + deployed Pages history + this scan
+    from museac.history import build_history, save_history
+    hist = build_history(rows)
+    (OUT / "history.json").write_text(
+        json.dumps(hist, ensure_ascii=False), encoding="utf-8")
+    save_history(hist)
+
     print(f"site/ built: {len(details)} flags, "
-          f"{len(list((OUT / 'flags').glob('*.json')))} detail files")
+          f"{len(list((OUT / 'flags').glob('*.json')))} detail files, "
+          f"{len(hist['flags'])} history entries")
 
 
 if __name__ == "__main__":
